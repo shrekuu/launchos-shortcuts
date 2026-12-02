@@ -30,4 +30,14 @@ int main(void) {
     assert(!sample(&pinch, 0, 0, 0, 4));
     assert(!sample(&pinch, 5, 0.26f, 0, 5));
     assert(sample(&pinch, 5, 0.17f, 0, 5.25));
+
+    Pinch repeated = {0};
+    assert(!sample(&repeated, 5, 0.27f, 0, 1.00));
+    assert(sample(&repeated, 5, 0.15f, 0, 1.22));
+    assert(!sample(&repeated, 0, 0, 0, 1.25));
+    assert(!sample(&repeated, 5, 0.27f, 0, 1.61));
+    assert(!sample(&repeated, 5, 0.15f, 0, 1.717));
+    assert(!sample(&repeated, 0, 0, 0, 2.00));
+    assert(!sample(&repeated, 5, 0.27f, 0, 2.08));
+    assert(sample(&repeated, 5, 0.15f, 0, 2.30));
 }

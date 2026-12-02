@@ -28,12 +28,15 @@ typedef struct {
     int32_t ids[5];
     TouchPoint center;
     float radius;
-    double start, last_frame;
+    double start, last_frame, last_open;
 } Pinch;
 
 static bool detect_pinch(Pinch *pinch, const Contact *contacts, int count, double now) {
-    if (now < pinch->last_frame || now - pinch->last_frame > 0.30) {
+    if (now < pinch->last_frame) {
         *pinch = (Pinch){0};
+    } else if (now - pinch->last_frame > 0.30) {
+        pinch->tracking = false;
+        pinch->fired = false;
     }
     pinch->last_frame = now;
 
@@ -90,12 +93,79 @@ static bool detect_pinch(Pinch *pinch, const Contact *contacts, int count, doubl
         return false;
     }
     pinch->fired = true;
+    // Reopening LaunchOS toggles its panel. Ignore a second contraction during release.
+    if (pinch->last_open > 0 && now - pinch->last_open < 0.70) return false;
+    pinch->last_open = now;
     return true;
 }
 
 #ifndef TEST_PINCH
+#include <IOKit/IOKitLib.h>
+#include <IOKit/IOMessage.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
+#include <stdlib.h>
+
 extern char **environ;
 static Pinch pinch;
+static io_connect_t power_connection;
+
+static bool drain_trackpads(io_iterator_t devices) {
+    bool found_builtin = false;
+    io_service_t device;
+    while ((device = IOIteratorNext(devices)) != IO_OBJECT_NULL) {
+        CFTypeRef builtin = IORegistryEntryCreateCFProperty(
+            device, CFSTR("MT Built-In"), kCFAllocatorDefault, 0);
+        if (builtin) {
+            if (CFEqual(builtin, kCFBooleanTrue)) found_builtin = true;
+            CFRelease(builtin);
+        }
+        IOObjectRelease(device);
+    }
+    return found_builtin;
+}
+
+// launchd starts a fresh process, dropping the old MultitouchSupport client.
+static void trackpad_arrived(void *context, io_iterator_t devices) {
+    (void)context;
+    if (drain_trackpads(devices)) {
+        os_log(OS_LOG_DEFAULT, "LaunchOS gesture: built-in trackpad reappeared; reconnecting");
+        exit(EXIT_SUCCESS);
+    }
+}
+
+static void power_changed(void *context, io_service_t service, natural_t message, void *argument) {
+    (void)context;
+    (void)service;
+    switch (message) {
+        case kIOMessageCanSystemSleep:
+        case kIOMessageSystemWillSleep:
+            IOAllowPowerChange(power_connection, (intptr_t)argument);
+            break;
+        case kIOMessageSystemHasPoweredOn:
+            os_log(OS_LOG_DEFAULT, "LaunchOS gesture: system woke; reconnecting");
+            exit(EXIT_SUCCESS);
+    }
+}
+
+static bool watch_trackpad(bool *present) {
+    IONotificationPortRef port = NULL;
+    io_object_t power_notifier = IO_OBJECT_NULL;
+    power_connection = IORegisterForSystemPower(NULL, &port, power_changed, &power_notifier);
+    if (!power_connection) {
+        os_log_error(OS_LOG_DEFAULT, "LaunchOS gesture: wake notifications unavailable");
+        port = IONotificationPortCreate(kIOMainPortDefault);
+        if (!port) return false;
+    }
+    io_iterator_t matches = IO_OBJECT_NULL;
+    kern_return_t result = IOServiceAddMatchingNotification(
+        port, kIOFirstMatchNotification, IOServiceMatching("AppleMultitouchDevice"),
+        trackpad_arrived, NULL, &matches);
+    if (result != KERN_SUCCESS) return false;
+    // Drain existing matches to arm the notification before opening the device.
+    *present = drain_trackpads(matches);
+    IONotificationPortSetDispatchQueue(port, dispatch_get_main_queue());
+    return true;
+}
 
 static void open_launchos(void *context) {
     (void)context;
@@ -137,6 +207,15 @@ int main(void) {
     int (*start)(const void *, int) = dlsym(framework, "MTDeviceStart");
     if (!create_list || !is_builtin || !register_callback || !start) return 2;
 
+    bool present = false;
+    if (!watch_trackpad(&present)) {
+        os_log_error(OS_LOG_DEFAULT, "LaunchOS gesture: trackpad notifications unavailable");
+        return 5;
+    }
+    if (!present) {
+        os_log(OS_LOG_DEFAULT, "LaunchOS gesture: waiting for built-in trackpad");
+        dispatch_main();
+    }
     CFArrayRef devices = create_list();
     if (!devices) return 3;
     for (CFIndex i = 0; i < CFArrayGetCount(devices); i++) {

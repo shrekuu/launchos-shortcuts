@@ -46,7 +46,9 @@ open -a /Applications/LaunchOS.app
 launchctl print "gui/$(id -u)/io.github.launchos-shortcuts.pinch"
 ```
 
-关闭启动器，把拇指加另外四指放在内置触控板上，再向内收。助手登录时启动，一次捏合只触发一次，调用的是和打开 LaunchOS 应用相同的系统入口。它使用 macOS 的私有 MultitouchSupport 接口，未来系统更新可能影响兼容性。日志只记录启动和打开应用的结果，不保存触点坐标。
+关闭启动器，把拇指加另外四指放在内置触控板上，再向内收。助手登录时启动，一次捏合只触发一次，调用的是和打开 LaunchOS 应用相同的系统入口。它使用 macOS 的私有 MultitouchSupport 接口，未来系统更新可能影响兼容性。助手会在系统唤醒或内置触控板重新出现后自动重连，并过滤 0.7 秒内的重复触发，避免 LaunchOS 刚打开就收回。日志记录启动、重连和打开应用的结果。
+
+升级时，按下方五指捏合的恢复步骤卸载助手服务、移走 plist 和助手目录，再运行安装脚本。可保留现有 macOS 手势设置。
 
 ### macOS 自带的应用列表也弹出怎么办
 
@@ -63,7 +65,7 @@ log show --last 5m --style compact \
 
 - 出现 `application opened` 表示系统接受了打开 LaunchOS 的请求。如果屏幕显示的是系统列表，继续查手势冲突。
 - 只有 `built-in trackpad ready` 时，先让五根手指都接触触控板，再向内收。
-- 如果休眠唤醒后才失效，可用 `launchctl kickstart -k "gui/$(id -u)/io.github.launchos-shortcuts.pinch"` 重启助手。
+- 如果自动重连失败，可用 `launchctl kickstart -k "gui/$(id -u)/io.github.launchos-shortcuts.pinch"` 重启助手。
 
 ## 恢复原设置
 

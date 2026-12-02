@@ -48,7 +48,9 @@ Install LaunchOS in `/Applications` and have the Xcode Command Line Tools availa
 launchctl print "gui/$(id -u)/io.github.launchos-shortcuts.pinch"
 ```
 
-With the launcher closed, place your thumb and four fingers on the **built-in trackpad**, then pull them inward. The helper starts at login, triggers once per pinch, and runs the equivalent of `open -a /Applications/LaunchOS.app`. It uses macOS's private MultitouchSupport framework, which can change in future releases. It has no network access code and records only startup and launch outcomes, not touch coordinates.
+With the launcher closed, place your thumb and four fingers on the **built-in trackpad**, then pull them inward. The helper starts at login, triggers once per pinch, and runs the equivalent of `open -a /Applications/LaunchOS.app`. It uses macOS's private MultitouchSupport framework, which can change in future releases. The helper reconnects after wake or when the built-in trackpad reappears. It suppresses triggers within 0.7 seconds of the previous activation. Logs include startup, reconnect and launch events.
+
+To upgrade, unload the gesture agent and move its plist and helper directory aside as described under removal, then rerun the installer. Keep your current macOS gesture settings.
 
 ### If macOS Apps opens too
 
@@ -81,7 +83,7 @@ log show --last 5m --style compact \
   --predicate 'process == "launchos-pinch" AND eventMessage BEGINSWITH "LaunchOS gesture:"'
 ```
 
-A recent `application opened` entry means the system accepted the open request. If the wrong grid is still on screen, investigate competing system gestures. If you only see `built-in trackpad ready`, make sure all five fingers are on the surface before pulling inward. If the helper stopped receiving touches after sleep, try `launchctl kickstart -k "gui/$(id -u)/io.github.launchos-shortcuts.pinch"`.
+A recent `application opened` entry means the system accepted the open request. If the wrong grid is still on screen, investigate competing system gestures. If you only see `built-in trackpad ready`, make sure all five fingers are on the surface before pulling inward. If automatic reconnection fails, try `launchctl kickstart -k "gui/$(id -u)/io.github.launchos-shortcuts.pinch"`.
 
 ## Undo
 

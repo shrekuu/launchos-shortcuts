@@ -31,10 +31,12 @@ cleanup() {
 trap cleanup EXIT
 
 /usr/bin/xcrun clang -O2 -Wall -Wextra -Werror "$repo/src/pinch.c" \
-    -framework CoreFoundation -o "$support/launchos-pinch"
+    -framework CoreFoundation -framework IOKit -o "$support/launchos-pinch"
 /usr/bin/plutil -create xml1 "$staged"
 /usr/bin/plutil -insert Label -string "$label" "$staged"
 /usr/bin/plutil -insert RunAtLoad -bool true "$staged"
+/usr/bin/plutil -insert KeepAlive -bool true "$staged"
+/usr/bin/plutil -insert ThrottleInterval -integer 3 "$staged"
 /usr/bin/plutil -insert LimitLoadToSessionType -string Aqua "$staged"
 /usr/bin/plutil -insert ProgramArguments -json '[]' "$staged"
 /usr/bin/plutil -insert ProgramArguments.0 -string "$support/launchos-pinch" "$staged"
